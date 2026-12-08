@@ -1,0 +1,12 @@
+{
+	"folders": [
+		{
+			"path": "../../../cyd-player"
+		},
+		{
+			"name": "cyd-project",
+			"path": "."
+		}
+	],
+	"settings": {}
+}

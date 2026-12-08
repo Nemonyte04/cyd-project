@@ -1,0 +1,81 @@
+# Hardware notes: ESP32-2432S028R (CYD)
+
+Recorded during Assignment 1, 2026-12-08. Every value below was measured on my board unless marked TODO.
+
+## Chip report (printed by firmware at boot)
+
+| Item | Value |
+|---|---|
+| Chip model | ESP32-D0WD-V3, revision 3 |
+| CPU cores | 2 |
+| CPU frequency | 240 MHz |
+| Flash size | 4,194,304 bytes (4 MiB) |
+| Flash clock | 40 MHz |
+| Flash mode (from boot log) | DIO |
+| Heap total | 376,280 bytes |
+| Heap free at boot | 351,208 bytes |
+| PSRAM | 0 bytes (none) |
+| SDK version | v4.4.7 (ESP-IDF) |
+
+## Memory figures (kept separate: they measure different things)
+
+| Source | Value | Meaning |
+|---|---|---|
+| Datasheet | 520 KB | Total SRAM on the chip |
+| PlatformIO build output | 327,680 bytes | Data RAM the linker can use for static variables (shown as "320KB RAM") |
+| PlatformIO build output | 21,464 bytes (6.6%) | Static RAM used by this firmware |
+| Runtime report | 376,280 bytes | Heap total |
+| Runtime report | 351,208 bytes | Heap free at boot, before Bluetooth |
+
+Flash use: 269,477 bytes of 1,310,720 bytes (20.6%) in the default 1.25 MB app partition.
+
+## Toolchain (from first build)
+
+| Package | Version |
+|---|---|
+| Platform | espressif32 @ 6.12.0 |
+| framework-arduinoespressif32 | 3.20017.241212 (Arduino core 2.0.17) |
+| tool-esptoolpy | 4.9.0 |
+| toolchain-xtensa-esp32 | 8.4.0+2021r2-patch5 |
+
+## USB and serial
+
+| Item | Value |
+|---|---|
+| Serial port (macOS) | `/dev/cu.usbserial-110` |
+| USB ID | 1A86:7523 (WCH CH340) |
+| Serial speed | 115200 baud |
+| USB connector type(s) on board | TODO: micro-USB, USB-C, or both? |
+| Display controller | TODO: confirm in Lecture 2 (ILI9341 expected) |
+
+## Flash offsets written during upload
+
+| Range erased | Contents |
+|---|---|
+| 0x00001000 to 0x00005fff | Second-stage bootloader |
+| 0x00008000 to 0x00008fff | Partition table |
+| 0x0000e000 to 0x0000ffff | OTA data (boot_app0) |
+| 0x00010000 to 0x00051fff | Application (firmware.bin) |
+
+These match the default 4 MB layout described in Lecture 1.
+
+## Compiled symbol addresses (from `nm` on firmware.elf)
+
+| Symbol | Address |
+|---|---|
+| `setup()` | 0x400d1414 |
+| `loop()` | 0x400d1458 |
+
+The bootloader's entry address in the boot log was 0x400805e4. The application functions are in a different address range (0x400d...) from the bootloader (0x4008...), so the application code is fetched through the flash cache.
+
+## RGB LED
+
+| Color | GPIO |
+|---|---|
+| Red | 4 |
+| Green | 16 |
+| Blue | 17 |
+
+**Polarity (found by experiment): LOW turns the LED on, HIGH turns it off.**
+
+Observed at boot: all three LEDs light (white) once the pins become outputs, because the output register starts at 0 (LOW).
