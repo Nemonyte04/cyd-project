@@ -1,0 +1,240 @@
+2:
+
+#include <Arduino.h>
+#include <TFT_eSPI.h>              // display library
+#include <XPT2046_Bitbang.h>       // touch library
+
+constexpr uint8_t TOUCH_MOSI = 32;
+constexpr uint8_t TOUCH_MISO = 39;
+constexpr uint8_t TOUCH_CLK  = 25;
+constexpr uint8_t TOUCH_CS   = 33;
+
+TFT_eSPI tft = TFT_eSPI();                                   // the display object
+XPT2046_Bitbang touch(TOUCH_MOSI, TOUCH_MISO, TOUCH_CLK, TOUCH_CS);  // the touch object
+
+void setup() {
+  Serial.begin(115200);
+  delay(500);
+  tft.init();            // reset the display chip and send its start-up commands
+  tft.setRotation(1);    // landscape: 320 wide, 240 tall
+  touch.begin();         // set up the touch pins
+  tft.fillScreen(0);
+  tft.setTextColor(TFT_WHITE, TFT_BLACK);
+  tft.drawString("Hello CYD", 0,0,2);
+  
+  Serial.println(tft.width());
+  Serial.println(tft.height());
+}
+
+void loop() {
+}
+
+Serial output (width, height) 320
+240
+
+3:
+#include <Arduino.h>
+#include <TFT_eSPI.h>              // display library
+#include <XPT2046_Bitbang.h>       // touch library
+#include <chrono>
+#include <cstdint>
+
+constexpr uint8_t TOUCH_MOSI = 32;
+constexpr uint8_t TOUCH_MISO = 39;
+constexpr uint8_t TOUCH_CLK  = 25;
+constexpr uint8_t TOUCH_CS   = 33;
+
+TFT_eSPI tft = TFT_eSPI();                                   // the display object
+XPT2046_Bitbang touch(TOUCH_MOSI, TOUCH_MISO, TOUCH_CLK, TOUCH_CS);  // the touch object
+
+void setup() {
+  Serial.begin(115200);
+  delay(500);
+  tft.init();            // reset the display chip and send its start-up commands
+  tft.setRotation(1);    // landscape: 320 wide, 240 tall
+  touch.begin();         // set up the touch pins
+  uint32_t start = millis();
+  tft.fillScreen(TFT_WHITE);
+  Serial.println(start - millis());
+  delay(500);
+  uint32_t start1 = millis();
+  tft.fillScreen(TFT_WHITE);
+  Serial.println(start1 - millis());
+  delay(500);
+  uint32_t start2 = millis();
+  tft.fillScreen(TFT_WHITE);
+  Serial.println(start2 - millis());
+  delay(500);
+  tft.fillScreen(0);
+}
+
+void loop() {
+}
+Serial Output 4294967265
+4294967265
+4294967265
+
+4: 
+19, 30, 1111
+18, 29, 2092
+18, 29, 2132
+69, 30, 936
+287, 21, 277
+27, 226, 975
+290, 228, 1087
+15, 20, 1098
+15, 21, 2077
+291, 21, 221
+290, 23, 486
+291, 227, 735
+291, 228, 1518
+291, 230, 1380
+15, 226, 1135
+15, 226, 2500
+
+Code: #include <Arduino.h>
+#include <TFT_eSPI.h>              // display library
+#include <XPT2046_Bitbang.h>       // touch library
+#include <chrono>
+#include <cstdint>
+
+constexpr uint8_t TOUCH_MOSI = 32;
+constexpr uint8_t TOUCH_MISO = 39;
+constexpr uint8_t TOUCH_CLK  = 25;
+constexpr uint8_t TOUCH_CS   = 33;
+
+TFT_eSPI tft = TFT_eSPI();                                   // the display object
+XPT2046_Bitbang touch(TOUCH_MOSI, TOUCH_MISO, TOUCH_CLK, TOUCH_CS);  // the touch object
+
+void setup() {
+  Serial.begin(115200);
+  delay(500);
+  tft.init();            // reset the display chip and send its start-up commands
+  tft.setRotation(1);    // landscape: 320 wide, 240 tall
+  touch.begin();         // set up the touch pins
+
+}
+
+void loop() {
+  TouchPoint p = touch.getTouch();
+  if (p.zRaw > 150){
+    Serial.print(p.x);
+    Serial.print(", ");
+    Serial.print(p.y);
+    Serial.print(", ");
+    Serial.println(p.zRaw);
+    delay(100);
+}
+ 5: Working well and as expected (after debugging)
+
+6. #include <Arduino.h>
+#include <TFT_eSPI.h>              // display library
+#include <XPT2046_Bitbang.h>       // touch library
+#include <chrono>
+#include <cstdint>
+
+constexpr uint8_t TOUCH_MOSI = 32;
+constexpr uint8_t TOUCH_MISO = 39;
+constexpr uint8_t TOUCH_CLK  = 25;
+constexpr uint8_t TOUCH_CS   = 33;
+const uint8_t smiley[] PROGMEM = {
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+
+    // Eyes
+    0x03, 0xF0, 0x3F, 0x00,
+    0x03, 0xF0, 0x3F, 0x00,
+    0x03, 0xF0, 0x3F, 0x00,
+    0x03, 0xF0, 0x3F, 0x00,
+    0x03, 0xF0, 0x3F, 0x00,
+    0x03, 0xF0, 0x3F, 0x00,
+    0x03, 0xF0, 0x3F, 0x00,
+    0x03, 0xF0, 0x3F, 0x00,
+
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+
+    // Mouth corners
+    0xFC, 0x00, 0x00, 0xFC,
+    0xFC, 0x00, 0x00, 0xFC,
+    0xFC, 0x00, 0x00, 0xFC,
+    0xFC, 0x00, 0x00, 0xFC,
+    0xFC, 0x00, 0x00, 0xFC,
+    0xFC, 0x00, 0x00, 0xFC,
+    0xFC, 0x00, 0x00, 0xFC,
+    0xFC, 0x00, 0x00, 0xFC,
+
+    // Bottom of mouth
+    0x03, 0xFF, 0xFF, 0x00,
+    0x03, 0xFF, 0xFF, 0x00,
+    0x03, 0xFF, 0xFF, 0x00,
+    0x03, 0xFF, 0xFF, 0x00,
+    0x03, 0xFF, 0xFF, 0x00,
+    0x03, 0xFF, 0xFF, 0x00,
+    0x03, 0xFF, 0xFF, 0x00,
+    0x03, 0xFF, 0xFF, 0x00,
+
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00
+};
+
+TFT_eSPI tft = TFT_eSPI();                                   // the display object
+XPT2046_Bitbang touch(TOUCH_MOSI, TOUCH_MISO, TOUCH_CLK, TOUCH_CS);  // the touch object
+
+void setup() {
+  Serial.begin(115200);
+  delay(500);
+  tft.init();            // reset the display chip and send its start-up commands
+  tft.setRotation(1);    // landscape: 320 wide, 240 tall
+  touch.begin();         // set up the touch pins
+  tft.drawRect(250, 20, 50, 30, TFT_BLACK);
+  tft.drawString("CLEAR", 255, 25, 2);
+  
+}
+
+void loop() {
+
+  TouchPoint p = touch.getTouch();
+  if (p.zRaw > 400 && p.x > 250 && p.x < 300 && p.y > 20 && p.y< 50){
+    tft.fillScreen(TFT_WHITE);
+    delay(400);
+    tft.drawRect(250, 20, 50, 30, TFT_BLACK);
+    tft.drawString("CLEAR", 255, 25, 2);
+  } 
+}. Working as expected
