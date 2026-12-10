@@ -1,111 +1,257 @@
 #include <Arduino.h>
-#include <TFT_eSPI.h>              // display library
-#include <XPT2046_Bitbang.h>       // touch library
-#include <chrono>
-#include <cstdint>
+#include <TFT_eSPI.h>
+#include <XPT2046_Bitbang.h>
+#include <SD.h>
+#include <SPI.h>
+#include "track_filter.h"
+#include "debounce.h"
 
+// ---------- hardware ----------
 constexpr uint8_t TOUCH_MOSI = 32;
 constexpr uint8_t TOUCH_MISO = 39;
 constexpr uint8_t TOUCH_CLK  = 25;
 constexpr uint8_t TOUCH_CS   = 33;
-const uint8_t smiley[] PROGMEM = {
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
+constexpr int      TOUCH_MIN_PRESSURE = 400;
+constexpr uint32_t TOUCH_INTERVAL_MS  = 20;
 
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
+constexpr uint8_t  PIN_HOLD    = 0;            // BOOT button for now; change to 27 for the slide switch
+constexpr uint32_t DEBOUNCE_MS = 30;
+constexpr uint8_t  BL_ON  = HIGH;
+constexpr uint8_t  BL_OFF = LOW;
 
-    // Eyes
-    0x03, 0xF0, 0x3F, 0x00,
-    0x03, 0xF0, 0x3F, 0x00,
-    0x03, 0xF0, 0x3F, 0x00,
-    0x03, 0xF0, 0x3F, 0x00,
-    0x03, 0xF0, 0x3F, 0x00,
-    0x03, 0xF0, 0x3F, 0x00,
-    0x03, 0xF0, 0x3F, 0x00,
-    0x03, 0xF0, 0x3F, 0x00,
+// ---------- colors (monotone) ----------
+constexpr uint16_t UI_BG = TFT_WHITE;
+constexpr uint16_t UI_FG = TFT_BLACK;
 
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
+// ---------- layout, landscape 320 x 240 ----------
+constexpr int LIST_TOP = 40;
+constexpr int ROW_H    = 36;
+constexpr int BACK_X = 10,  BACK_Y = 10,  BACK_W = 80,  BACK_H = 34;
+constexpr int PLAY_X = 100, PLAY_Y = 150, PLAY_W = 120, PLAY_H = 50;
 
-    // Mouth corners
-    0xFC, 0x00, 0x00, 0xFC,
-    0xFC, 0x00, 0x00, 0xFC,
-    0xFC, 0x00, 0x00, 0xFC,
-    0xFC, 0x00, 0x00, 0xFC,
-    0xFC, 0x00, 0x00, 0xFC,
-    0xFC, 0x00, 0x00, 0xFC,
-    0xFC, 0x00, 0x00, 0xFC,
-    0xFC, 0x00, 0x00, 0xFC,
+// ---------- track data ----------
+constexpr size_t MAX_TRACKS = 64;
+constexpr size_t NAME_LEN   = 64;
+static char trackNames[MAX_TRACKS][NAME_LEN];
+static size_t trackCount = 0;
 
-    // Bottom of mouth
-    0x03, 0xFF, 0xFF, 0x00,
-    0x03, 0xFF, 0xFF, 0x00,
-    0x03, 0xFF, 0xFF, 0x00,
-    0x03, 0xFF, 0xFF, 0x00,
-    0x03, 0xFF, 0xFF, 0x00,
-    0x03, 0xFF, 0xFF, 0x00,
-    0x03, 0xFF, 0xFF, 0x00,
-    0x03, 0xFF, 0xFF, 0x00,
+// ---------- application state ----------
+enum class Screen { List, NowPlaying };
+Screen screen = Screen::List;
+int  selected = -1;
+bool playing = false;
+bool needsRedraw = true;
+bool hold = false;
 
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
+// ---------- objects ----------
+TFT_eSPI tft = TFT_eSPI();
+XPT2046_Bitbang touch(TOUCH_MOSI, TOUCH_MISO, TOUCH_CLK, TOUCH_CS);
+DebouncedInput holdSwitch(PIN_HOLD, DEBOUNCE_MS);
+bool touchWasDown = false;
+uint32_t lastTouchMs = 0;
 
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00
-};
+// ---------- helpers ----------
+bool inRect(int x, int y, int rx, int ry, int rw, int rh) {
+  return x >= rx && x < rx + rw && y >= ry && y < ry + rh;
+}
+void copyName(char* dst, size_t dstSize, const char* src) {
+  strncpy(dst, src, dstSize - 1);   // copies at most dstSize-1 chars. Does NOT add a terminator
+  dst[dstSize - 1] = '\0';          // if src was too long, so we always write it ourselves
+}
+void shortenForDisplay(char* out, size_t outSize, const char* name, int maxPx) {
+  copyName(out, outSize, name);
+  size_t len = strlen(out);
+  while (len > 4 && tft.textWidth(out, 4) > maxPx) {
+    len--;                                   // drop one more character
+    out[len] = '\0';
+    // overwrite the last three kept characters with dots
+    out[len - 1] = out[len - 2] = out[len - 3] = '.';
+  }
+}
 
-TFT_eSPI tft = TFT_eSPI();                                   // the display object
-XPT2046_Bitbang touch(TOUCH_MOSI, TOUCH_MISO, TOUCH_CLK, TOUCH_CS);  // the touch object
+void drawButton(int x, int y, int w, int h, const char* label) {
+  
+  tft.drawRect(x, y, w, h, UI_FG);
+  tft.setTextColor(UI_FG, UI_BG);
+  tft.setTextDatum(MC_DATUM);
+  tft.drawString(label, x + w / 2, y + h / 2, 4);
+}
+
+// ---------- drawing ----------
+void drawList() {
+  tft.setTextDatum(TL_DATUM);
+  tft.setTextColor(UI_FG, UI_BG);
+  tft.drawString("Music", 10, 8, 4);
+  for (int i = 0; i < trackCount; i++) {
+    int top = LIST_TOP + i * ROW_H;
+    if (i == selected) {
+      tft.fillRect(0, top, tft.width(), ROW_H, UI_FG);
+      tft.setTextColor(UI_BG, UI_FG);
+    } else {
+      tft.setTextColor(UI_FG, UI_BG);
+    }
+    char shown[NAME_LEN];
+    shortenForDisplay(shown, sizeof(shown), trackNames[i], 296);
+    tft.drawString(shown, 12, top + 5, 4);
+    tft.drawFastHLine(0, top + ROW_H - 1, tft.width(), UI_FG);
+    tft.drawFastHLine(0, top + ROW_H - 1, tft.width(), UI_FG);
+  }
+}
+
+void drawNowPlaying() {
+  tft.setTextDatum(TL_DATUM);
+  tft.setTextColor(UI_FG, UI_BG);
+  tft.drawString("Now playing", 10, 70, 2);
+  char shown[NAME_LEN];                                          // a scratch copy, on the stack
+  shortenForDisplay(shown, sizeof(shown), trackNames[selected], 296);
+  tft.drawString(shown, 10, 95, 4);
+  drawButton(BACK_X, BACK_Y, BACK_W, BACK_H, "Back");
+  drawButton(PLAY_X, PLAY_Y, PLAY_W, PLAY_H, playing ? "Pause" : "Play");
+}
+
+void draw() {
+  tft.fillScreen(UI_BG);
+  switch (screen) {
+    case Screen::List:       drawList();       break;
+    case Screen::NowPlaying: drawNowPlaying(); break;
+  }
+}
+
+// ---------- hold ----------
+void setHold(bool on) {
+  hold = on;
+  digitalWrite(TFT_BL, on ? BL_OFF : BL_ON);   // TFT_BL (pin 21) comes from your build flags
+}
+
+// ---------- the state machine ----------
+void handleTap(int x, int y) {
+  switch (screen) {
+    case Screen::List:
+      if (y >= LIST_TOP) {
+        int row = (y - LIST_TOP) / ROW_H;
+        if (row < trackCount) {
+          selected = row;
+          playing = false;
+          screen = Screen::NowPlaying;
+          needsRedraw = true;
+        }
+      }
+      break;
+    case Screen::NowPlaying:
+      if (inRect(x, y, BACK_X, BACK_Y, BACK_W, BACK_H)) {
+        screen = Screen::List;
+        needsRedraw = true;
+      } else if (inRect(x, y, PLAY_X, PLAY_Y, PLAY_W, PLAY_H)) {
+        playing = !playing;
+        needsRedraw = true;
+      }
+      break;
+  }
+}
+
+constexpr uint8_t  PIN_SD_SCK  = 18;
+constexpr uint8_t  PIN_SD_MISO = 19;
+constexpr uint8_t  PIN_SD_MOSI = 23;
+constexpr uint8_t  PIN_SD_CS   = 5;
+constexpr uint32_t SD_HZ       = 20000000; 
+
+
+SPIClass sdSpi(VSPI);   // an object that controls the VSPI controller
+
+bool mountSd() {
+  sdSpi.begin(PIN_SD_SCK, PIN_SD_MISO, PIN_SD_MOSI, PIN_SD_CS);
+  if (!SD.begin(PIN_SD_CS, sdSpi, SD_HZ)) {
+    Serial.println("SD mount failed");
+    return false;
+  }
+  uint8_t type = SD.cardType();
+  uint64_t mb  = SD.cardSize() / (1024ULL * 1024ULL);
+  Serial.printf("card type=%u size=%llu MB\n", type, mb);
+  return true;
+}
+
+
+const char dot = '.';
+
+
+void scanMusic() {
+  trackCount = 0;
+  File dir = SD.open("/music");
+  if (!dir || !dir.isDirectory()) {
+    Serial.println("no /music folder");
+    return;
+  }
+
+  for (File f = dir.openNextFile(); f; f = dir.openNextFile()) {
+    const char* name = f.name();
+
+    // TODO A: skip directories
+    if (f.isDirectory() == true){
+      Serial.println("is a folder : skipped");
+      Serial.println(name);
+      continue;
+    }
+
+    // TODO B: skip names that start with '.'
+    if (name[0] == dot){
+      Serial.println("name starts with a dot: skipped");
+      Serial.println(name);
+      continue;
+    }
+
+    // TODO C: skip names for which hasMp3Extension(name) is false
+    if (hasMp3Extension(name) == false){
+      Serial.println("does not have .mp3 extensions");
+      Serial.println(name);
+      continue;
+    }
+
+    // TODO D: skip names with strlen(name) >= NAME_LEN
+    if (strlen(name) >= NAME_LEN){
+      Serial.println("Name too long");
+      Serial.println(name);
+      continue;
+    }
+
+    // TODO E: stop the loop when trackCount == MAX_TRACKS
+    if (trackCount == MAX_TRACKS){
+      Serial.println("All tracks done");
+      break;
+    }
+
+    // TODO F: copy name into trackNames
+    strcpy(trackNames[trackCount], name);
+    trackCount++;
+  }
+
+  dir.close();
+  Serial.printf("found %u tracks\n", (unsigned)trackCount);
+}
 
 void setup() {
   Serial.begin(115200);
-  delay(500);
-  tft.init();            // reset the display chip and send its start-up commands
-  tft.setRotation(1);    // landscape: 320 wide, 240 tall
-  touch.begin();         // set up the touch pins
-  tft.drawRect(250, 20, 50, 30, TFT_BLACK);
-  tft.drawString("CLEAR", 255, 25, 2);
-  
+  mountSd();
+  scanMusic();
+  tft.init();
+  tft.setRotation(1);
+  touch.begin();
 }
 
 void loop() {
+  uint32_t now = millis();
+  if (now - lastTouchMs >= TOUCH_INTERVAL_MS) {
+    lastTouchMs = now;
+    TouchPoint p = touch.getTouch();
+    bool touchIsDown = p.zRaw > TOUCH_MIN_PRESSURE;
+    if (touchIsDown && !touchWasDown && !hold) {
+      handleTap(p.x, p.y);
+    }
+    touchWasDown = touchIsDown;                // still updated while held, so no false tap when hold ends
+  }
 
-  TouchPoint p = touch.getTouch();
-  if (p.zRaw > 400 && p.x > 250 && p.x < 300 && p.y > 20 && p.y< 50){
-    tft.fillScreen(TFT_WHITE);
-    delay(400);
-    tft.drawRect(250, 20, 50, 30, TFT_BLACK);
-    tft.drawString("CLEAR", 255, 25, 2);
-  } 
+  if (needsRedraw) {
+    needsRedraw = false;
+    draw();
+  }
 }
+
