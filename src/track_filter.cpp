@@ -10,4 +10,5 @@ bool hasMp3Extension(const char* name){
     else {
         return false;
     }
+    return false;
 }

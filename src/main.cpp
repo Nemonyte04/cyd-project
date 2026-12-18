@@ -6,6 +6,7 @@
 #include "track_filter.h"
 #include "debounce.h"
 
+
 // ---------- hardware ----------
 constexpr uint8_t TOUCH_MOSI = 32;
 constexpr uint8_t TOUCH_MISO = 39;
@@ -68,6 +69,11 @@ void shortenForDisplay(char* out, size_t outSize, const char* name, int maxPx) {
     out[len - 1] = out[len - 2] = out[len - 3] = '.';
   }
 }
+constexpr int MAX_VISIBLE = 5;                       // near your layout constants
+
+int visibleCount() {
+  return (trackCount < MAX_VISIBLE) ? (int)trackCount : MAX_VISIBLE;
+}
 
 void drawButton(int x, int y, int w, int h, const char* label) {
   
@@ -82,7 +88,7 @@ void drawList() {
   tft.setTextDatum(TL_DATUM);
   tft.setTextColor(UI_FG, UI_BG);
   tft.drawString("Music", 10, 8, 4);
-  for (int i = 0; i < trackCount; i++) {
+  for (int i = 0; i < visibleCount(); i++) {
     int top = LIST_TOP + i * ROW_H;
     if (i == selected) {
       tft.fillRect(0, top, tft.width(), ROW_H, UI_FG);
@@ -129,7 +135,7 @@ void handleTap(int x, int y) {
     case Screen::List:
       if (y >= LIST_TOP) {
         int row = (y - LIST_TOP) / ROW_H;
-        if (row < trackCount) {
+        if (row < visibleCount()) {
           selected = row;
           playing = false;
           screen = Screen::NowPlaying;
@@ -226,7 +232,9 @@ void scanMusic() {
 
   dir.close();
   Serial.printf("found %u tracks\n", (unsigned)trackCount);
+  
 }
+void decodeTest(const char* path);
 
 void setup() {
   Serial.begin(115200);
@@ -254,4 +262,5 @@ void loop() {
     draw();
   }
 }
+
 
